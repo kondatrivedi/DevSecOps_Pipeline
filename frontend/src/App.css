@@ -1,0 +1,10 @@
+.container { max-width: 600px; margin: 40px auto; font-family: sans-serif; }
+.task-form { display: flex; gap: 8px; margin-bottom: 20px; }
+.task-form input { flex: 1; padding: 8px; }
+.task-list { list-style: none; padding: 0; }
+.task-list li { display: flex; align-items: center; gap: 10px; padding: 10px; border-bottom: 1px solid #ddd; }
+.task-list li span:first-of-type { flex: 1; }
+.done span:first-of-type { text-decoration: line-through; opacity: 0.6; }
+.badge { padding: 2px 8px; border-radius: 4px; font-size: 12px; }
+.badge.high { background: #ffd6d6; } .badge.medium { background: #fff3c4; } .badge.low { background: #d6f5d6; }
+.error { color: red; }
