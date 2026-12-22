@@ -69,3 +69,12 @@ jobs:
           tags: |
             ${{ secrets.DOCKERHUB_USERNAME }}/devsecops-backend:${{ github.sha }}
             ${{ secrets.DOCKERHUB_USERNAME }}/devsecops-backend:latest
+
+      - name: Build and push Docker image
+        uses: docker/build-push-action@v6
+        with:
+          context: frontend
+          push: ${{ github.event_name == 'push' }}
+          tags: |
+            ${{ secrets.DOCKERHUB_USERNAME }}/devsecops-frontend:${{ github.sha }}
+            ${{ secrets.DOCKERHUB_USERNAME }}/devsecops-frontend:latest
