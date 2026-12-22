@@ -17,7 +17,7 @@ app.use('/api/tasks', taskRoutes);
 
 app.get('/health', (req, res) => {
   res.json({ status: 'ok' });
-);
+});
 
 mongoose                                // new
   .connect(process.env.MONGO_URI)
