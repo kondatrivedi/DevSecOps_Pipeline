@@ -282,3 +282,27 @@ commands.)
 "How do you make sure container data survives restarts?" → volumes
 (Docker) / PersistentVolumes (Kubernetes), plus regular backups. Never run
 destructive commands on production data without a backup.
+
+
+## Incident 14: Pushed an empty CI workflow file
+
+**Symptom:**
+Committed and pushed .github/workflows/ci.yml, but the pipeline didn't
+run properly; the file on GitHub was empty.
+
+**Investigation:**
+The VS Code tab showed a white dot (unsaved changes). git status after
+saving showed the file as modified, so the earlier commit had the empty
+version.
+
+**Cause:**
+Git commits what is saved on disk, not what is open in the editor.
+The code was pasted but never saved.
+
+**Fix:**
+Saved the file (Ctrl + S), committed and pushed again.
+
+**Lesson:**
+- Unsaved editor changes are invisible to Git
+- Check git diff --staged before committing to see exactly what goes in
+- Enabled File → Auto Save in VS Code
