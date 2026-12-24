@@ -611,3 +611,31 @@ Used the new IP for the browser and SSH.
 "Your EC2 instance's IP changed after restart. Why, and how do you
 prevent it?" → public IPs are released on stop; use an Elastic IP, and
 point a DNS name at it (or use a load balancer).
+
+## Incident 28: Site worked on phone but timed out on laptop
+
+**Symptom:**
+http://3.110.163.160 loaded on my phone, but on my laptop Chrome showed
+"This site can't be reached... took too long to respond"
+(ERR_CONNECTION_TIMED_OUT).
+
+**Investigation:**
+- Phone worked → server, containers and security group were fine
+- So the problem was on the laptop side
+- Chrome's address bar was actually using https://
+
+**Cause:**
+Chrome tried HTTPS (port 443) first. The server only listens on HTTP
+(port 80), and the security group has no rule for 443, so those packets
+were dropped → timeout.
+
+**Fix:**
+Typed http:// explicitly.
+
+**Lesson:**
+- "Works for some users, not others" → test from a second device or
+  network to split client-side vs server-side problems
+- Browsers increasingly default to HTTPS; a real site needs HTTPS:
+  a domain name + TLS certificate (e.g. Let's Encrypt with Nginx,
+  or an AWS load balancer with ACM)
+- Check the exact URL/protocol before debugging the server
