@@ -52,7 +52,7 @@ function App() {
 
   return (
     <div className="container">
-      <h1>TaskFlow</h1>
+      <h1>TaskFlow Management</h1>
 
       <form onSubmit={addTask} className="task-form">
         <input

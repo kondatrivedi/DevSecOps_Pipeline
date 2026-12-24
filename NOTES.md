@@ -306,3 +306,308 @@ Saved the file (Ctrl + S), committed and pushed again.
 - Unsaved editor changes are invisible to Git
 - Check git diff --staged before committing to see exactly what goes in
 - Enabled File → Auto Save in VS Code
+
+
+## Incident 15: CI failed on a backend syntax error
+
+**Symptom:** Pipeline turned red. The backend job failed at "Check syntax"
+with "SyntaxError: Unexpected end of input". The frontend job still passed.
+
+**Cause:** A missing closing bracket in server.js.
+
+**Fix:** Restored the bracket and pushed; pipeline green again.
+
+**Lesson:**
+- CI catches broken code before deployment, on a clean machine
+- Jobs are independent and run in parallel, so one failing doesn't stop
+  the other (unless configured with "needs")
+- Read the failing STEP first, then the error line in its logs
+
+
+## Incident 16: CI failed on a broken React import
+
+**Symptom:** Frontend job failed at "Build React app":
+'Could not resolve "./Missing" from "src/App.jsx"'
+
+**Cause:** Imported a file that doesn't exist.
+
+**Lesson:** Without CI, this would only show up when someone opened the
+page. Build steps catch errors early ("shift left").
+
+
+## Incident 17: Workflow didn't run (YAML indentation)
+
+**Symptom:** The Actions tab showed the workflow as invalid / failed
+immediately, with an error like "Invalid workflow file" and the line number.
+No job steps ran.
+
+**Cause:** Wrong indentation. YAML uses indentation to define structure, so
+one misaligned line changes the meaning of the whole file.
+
+**Lesson:**
+- YAML errors fail before anything runs; check the line number given
+- The VS Code YAML extension highlights these before pushing
+- Same risk in Kubernetes manifests, Compose files and Helm charts
+
+
+## Incident 18: npm ci failed (lockfile out of sync)
+
+**Symptom:** "Install dependencies" failed:
+"npm ci can only install packages when your package.json and
+package-lock.json are in sync... Missing: lodash from lock file"
+
+**Cause:** package.json listed lodash but package-lock.json didn't.
+
+**Fix:** Removed lodash (npm uninstall lodash) so both files matched.
+In real work: run npm install locally and commit BOTH files.
+
+**Lesson:**
+- npm ci is strict by design: it installs exactly what the lockfile says,
+  and fails if the files disagree, instead of silently changing versions
+- This guarantees CI, Docker builds and production get identical
+  dependencies
+- Always commit package.json and package-lock.json together
+
+**Interview angle:** "npm install vs npm ci?" → npm install can update the
+lockfile; npm ci is a clean, exact, reproducible install for CI.
+
+
+## Incident 19: Docker Hub login failed in CI
+
+**Symptom:**
+"Log in to Docker Hub" step failed: "Error: Username and password required".
+The build and push step was skipped.
+
+**Investigation:**
+The workflow referenced secrets.DOCKERHUB_USERNAME and
+secrets.DOCKERHUB_TOKEN, but the login action received empty values.
+Checked Settings → Secrets and variables → Actions.
+
+**Cause:**
+The secrets weren't available to the workflow under those exact names
+[edit: not created yet / created as Variables / name typo / environment secret].
+GitHub replaces a missing secret with an empty string instead of failing.
+
+**Fix:**
+Created repository secrets DOCKERHUB_USERNAME and DOCKERHUB_TOKEN with exact
+names, then used "Re-run all jobs".
+
+**Lesson:**
+- Missing secrets fail silently as empty strings, so errors show up later
+  as "required" or "unauthorized"
+- Secret names are case-sensitive and must match exactly
+- Repository secrets vs environment secrets vs variables are different things
+- Kubernetes has the same trap: a pod referencing a missing Secret key
+
+
+## Incident 20: Frontend image missing from Docker Hub
+
+**Symptom:**
+Pipeline was green, but Docker Hub showed only devsecops-backend.
+No devsecops-frontend repository.
+
+**Investigation:**
+Checked ci.yml: the frontend job had no "Log in to Docker Hub" and
+"Build and push Docker image" steps. Only the backend job had been updated.
+
+**Cause:**
+The new push steps were added to the backend job only. The frontend job
+still built the image locally on the runner and then discarded it.
+
+**Fix:**
+Added both steps to the frontend job with context: frontend and
+devsecops-frontend tags.
+
+**Lesson:**
+- A green pipeline only means "no step failed", not "everything I wanted
+  happened". Verify the actual result (the registry, the deployment)
+- When changing one job, check every job that needs the same change
+- Later improvement: a reusable workflow or matrix build avoids
+  duplicating steps across jobs
+
+
+
+  Interview answer you can now give
+
+"For human access I'd use IAM Identity Center with roles, so engineers get temporary credentials through SSO instead of long-lived IAM users. For machines I'd use IAM roles: instance profiles for EC2 and OIDC federation for GitHub Actions. IAM users with access keys are a last resort."
+
+
+
+## Incident 22: SSH "Permission denied (publickey)"
+
+**Symptom:**
+Network fixed (server fingerprint shown), but login failed with
+"Permission denied (publickey)".
+
+**Investigation:**
+The server was reachable, so the problem was authentication. I had
+created/downloaded a key pair again with the same name and overwritten
+the original .pem file.
+
+**Cause:**
+AWS installs the public key on the instance only at launch. The instance
+expected the ORIGINAL key; my file now held a NEW key it didn't know.
+Private keys can't be re-downloaded from AWS.
+
+**Fix:**
+Deleted unused key pairs, terminated the empty instance, launched a new
+one with the existing key pair that matches my current .pem file.
+
+**Lesson:**
+- Treat a downloaded .pem like a password: back it up, never overwrite
+- A new key pair with the same name is still a different key
+- On a server with data you can't just relaunch: recover access through
+  EC2 Instance Connect or Session Manager and add a new public key to
+  ~/.ssh/authorized_keys
+
+
+  ## Incident 23: Website unreachable, HTTP blocked by the security group
+
+**Symptom:**
+The browser kept loading for a long time, then showed
+"ERR_CONNECTION_TIMED_OUT" / "This site can't be reached... took too long".
+
+**Investigation:**
+- docker compose ps on the server: all containers Up, the app was fine
+- curl -i http://localhost on the server itself worked
+- Security group devsecops-sg had no inbound rule for port 80
+
+**Cause:**
+The security group is AWS's firewall in front of the instance. With no
+rule allowing port 80, AWS silently DROPPED the incoming packets. The
+browser received no answer at all, so it waited until it timed out.
+
+**Fix:**
+Added back: HTTP, port 80, source 0.0.0.0/0.
+
+**Lesson:**
+- Works on the server (curl localhost) but not from outside = something
+  between the user and the server: security group, NACL, route table,
+  OS firewall
+- Security groups drop silently → slow timeout
+- Same pattern as Incident 21 (SSH timeout) and the Atlas IP block in Lab 1
+
+**Interview angle:**
+"The app works on the server but users can't reach it" → test from
+inside first (curl localhost), then check the security group, NACL,
+routes and public IP.
+
+
+## Incident 24: Connection refused, Nginx container stopped
+
+**Symptom:**
+The browser failed INSTANTLY with "ERR_CONNECTION_REFUSED".
+
+**Investigation:**
+- docker compose ps: frontend container stopped
+- Security group still allowed port 80
+
+**Cause:**
+The packets passed the security group and reached the server, but no
+process was listening on port 80. The server's OS immediately replied
+"nothing here" (a TCP reset), so the browser failed at once.
+
+**Fix:**
+docker compose start frontend
+
+**Lesson:**
+The speed of the failure tells you where it is:
+- Timeout (slow) = packets dropped on the way → network/firewall
+- Connection refused (instant) = reached the machine, nothing listening
+  on that port → the service is down or on a different port
+- 502 = the proxy is up, the service behind it isn't
+
+**Interview angle:**
+"What's the difference between connection timed out and connection
+refused?" → timeout = no response (blocked/dropped); refused = host
+reachable but no process listening on the port.
+
+
+## Incident 25: 502 Bad Gateway in production, backend stopped
+
+**Symptom:**
+The page loaded, but tasks failed to load.
+curl -i http://localhost/api/tasks → HTTP/1.1 502 Bad Gateway
+
+**Investigation:**
+- docker compose ps: backend stopped, frontend (Nginx) running
+- docker compose logs frontend: Nginx couldn't connect to the upstream
+  backend:5000
+
+**Cause:**
+Nginx served the static React page fine, but /api requests are proxied
+to the backend, and nothing answered there.
+
+**Fix:**
+docker compose start backend
+
+**Lesson:**
+Same failure as Incident 10 on my laptop; containers behave the same
+everywhere, which is the point of Docker. Static page loads + API fails
++ 502 → check the service behind the proxy.
+
+
+## Incident 26: Server reboot (did the app recover by itself?)
+
+**What I did:** sudo reboot, waited, SSH'd back in.
+
+**Observed:**
+- All containers came back up automatically
+- Swap was still active (free -h showed ~2 GB swap)
+- My tasks were still there
+
+**Why each one survived:**
+- Containers: restart: unless-stopped in compose.yaml, plus the Docker
+  service itself is set to start at boot (systemd). After boot, Docker
+  restarted every container that wasn't manually stopped.
+- Swap: the line added to /etc/fstab makes it mount at every boot.
+  Without it, swap would be gone after a reboot.
+- Tasks: MongoDB data is in the named volume mongo-data, stored on the
+  instance's disk (EBS), which survives reboots.
+
+**Lesson:**
+- Always test that a server recovers by itself after a reboot; reboots
+  happen (patching, AWS maintenance)
+- Settings made only in the running system (swapon without fstab) are
+  lost on reboot; config must be persistent
+- Gotcha: "unless-stopped" means a container I stopped manually with
+  docker compose stop stays stopped after a reboot
+
+**Interview angle:**
+"How do you make sure your services come back after a reboot?" →
+restart policies / systemd services, persistent config files, data on
+persistent volumes, and actually testing a reboot.
+
+
+## Incident 27: Public IP changed after stop/start
+
+**Symptom:**
+After Stop → Start, the old URL and old SSH command stopped working.
+The instance had a NEW public IPv4 address.
+
+**Investigation:**
+- EC2 Details showed a different Public IPv4 address
+- The Private IPv4 address stayed the same
+- A simple reboot (Incident 26) had NOT changed the IP
+
+**Cause:**
+Auto-assigned public IPs are released when an instance is stopped and
+a new one is given on start. A reboot keeps the same IP because the
+instance never fully stops.
+
+**Fix:**
+Used the new IP for the browser and SSH.
+(My SSH rule still worked, since it's based on MY IP, not the server's.)
+
+**Lesson / real-world solution:**
+- Users can't be told a new IP every time. Real setups use:
+  1. An Elastic IP: a fixed public IP you attach to the instance, and/or
+  2. A domain name (DNS, e.g. Route 53) pointing to it, and in bigger
+     setups, a load balancer in front of several servers
+- Cost note: AWS charges per hour for public IPv4 addresses, including
+  an Elastic IP left unattached. Release it when not needed.
+
+**Interview angle:**
+"Your EC2 instance's IP changed after restart. Why, and how do you
+prevent it?" → public IPs are released on stop; use an Elastic IP, and
+point a DNS name at it (or use a load balancer).
