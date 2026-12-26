@@ -102,7 +102,7 @@ jobs:
             --document-name "AWS-RunShellScript" \
             --comment "Deploy ${{ github.sha }}" \
             --parameters 'commands=["cd /home/ubuntu/app","docker compose pull","docker compose up -d","docker image prune -f","docker compose ps"]' \
-            --query "Command.CommandId" --output text)
+            --query "Command.CommandId" --output text) 
           echo "SSM command ID: $COMMAND_ID"
 
           INSTANCE_ID=$(aws ec2 describe-instances \
