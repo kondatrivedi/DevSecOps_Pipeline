@@ -740,3 +740,26 @@ temporary credentials as AWS_* environment variables for Terraform.
 - Environment variables are the most widely supported way to pass
   temporary credentials between tools
 >>>>>>> 10d5134 (Add Terraform setup with S3 backend)
+
+## Incident 33: git push rejected (remote has new commits)
+
+**Symptom:**
+git push → "! [rejected] main -> main (fetch first)... the remote contains
+work that you do not have locally"
+
+**Investigation:**
+git fetch, then git log --oneline main..origin/main showed a commit made
+on GitHub that wasn't on my laptop [edit: what it was].
+
+**Cause:**
+A commit was made directly on GitHub. My local main was behind, and Git
+refuses a push that would overwrite remote history.
+
+**Fix:**
+git pull --rebase (put my commit on top of the remote one), then git push.
+
+**Lesson:**
+- Pull before you push, especially after editing anything on GitHub's site
+- Never "fix" this with git push --force on a shared branch; it deletes
+  the other commits
+- pull --rebase keeps history linear; a plain pull adds a merge commit
