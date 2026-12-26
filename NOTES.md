@@ -763,3 +763,122 @@ git pull --rebase (put my commit on top of the remote one), then git push.
 - Never "fix" this with git push --force on a shared branch; it deletes
   the other commits
 - pull --rebase keeps history linear; a plain pull adds a merge commit
+
+
+## Incident 34: CD failed after moving to a new server
+
+**Symptom:**
+Deploy step: "InvalidInstanceId ... Instances not in a valid state for
+account" (exit code 254).
+
+**Cause:**
+The pipeline still targeted the old hand-made instance (stopped, so SSM
+couldn't reach it). The instance ID was hardcoded in two places: the
+EC2_INSTANCE_ID GitHub variable and the deploy role's IAM policy.
+
+**Fix:**
+Updated both to the Terraform-created instance (i-0d35eb58f8b77f745),
+re-ran the job.
+
+**Lesson:**
+- When infrastructure is replaced, everything that references it by ID
+  must be updated
+- Better: tag-based targeting (send-command --targets by tag) or having
+  Terraform manage the deploy role too, so IDs aren't hardcoded by hand
+- A stopped instance can't receive SSM commands
+
+
+## Incident 35: Drift (security group changed by hand)
+
+**Symptom:**
+After deleting the HTTP rule in the console, the site timed out.
+terraform plan showed:
+  ~ resource "aws_security_group" "app" { ... }   (update in-place)
+  Plan: 0 to add, 1 to change, 0 to destroy.
+with the missing port 80 ingress rule marked "+" inside it.
+
+**Investigation:**
+terraform plan refreshes state from AWS first, then compares real
+infrastructure with the code. The rule existed in code but not in AWS.
+
+**Cause:**
+A manual change outside Terraform made reality differ from the code
+("drift").
+
+**Fix:**
+terraform apply, which put the rule back. Site worked again.
+
+**Lesson:**
+- Code is the source of truth; manual console changes get detected and
+  reverted on the next apply
+- ~ = update in place, + = create, - = destroy, -/+ = destroy and recreate
+- Teams run terraform plan on a schedule (drift detection) and restrict
+  console write access in production
+
+**Interview angle:**
+"What is configuration drift and how do you handle it?" → infra no longer
+matches code because of manual changes; detect with terraform plan
+(scheduled or in CI), fix with apply, prevent with restricted console
+access and all changes through pull requests.
+
+
+## Incident 36: State lock
+
+**Symptom:**
+While one terraform apply waited at the yes/no prompt, terraform plan in
+a second terminal failed with:
+"Error acquiring the state lock" plus Lock Info (ID, Path, Operation:
+OperationTypeApply, Who, Created).
+
+**Cause:**
+The first command held a lock on the state (use_lockfile = true creates a
+.tflock file next to the state in S3). Terraform refuses to run a second
+operation on the same state at the same time.
+
+**Fix:**
+Answered "no" in the first terminal; the lock was released and the
+second command worked.
+
+**Lesson:**
+- Locking prevents two people (or a person and CI) from writing the state
+  at once and corrupting it
+- If a run crashes and leaves a stale lock: terraform force-unlock
+  <LOCK_ID>, ONLY after confirming no other run is active
+- Older setups used a DynamoDB table for locking; Terraform 1.10+ can lock
+  with a file in S3
+
+**Interview angle:**
+"Why use remote state, and what is state locking?" → shared, durable,
+versioned state for teams/CI; locking prevents concurrent writes.
+
+
+## Incident 37: Full destroy and rebuild
+
+**What I did:**
+terraform destroy → reviewed "Plan: 0 to add, 0 to change, 10 to destroy"
+→ yes. Then terraform apply to rebuild.
+
+**Observed:**
+- destroy removed everything (instance, IAM role/profile, security group,
+  route table, IGW, subnet, VPC) in reverse dependency order
+- apply recreated it all in a few minutes; after ~5 minutes of user_data
+  the app was live again at a NEW IP
+- New instance ID and new public IP; the task list was empty (the
+  database lived on the old instance's disk)
+- CD broke again, because EC2_INSTANCE_ID and the deploy role policy
+  still had the old instance ID (same as Incident 34)
+
+**Lesson:**
+- The whole environment is reproducible from code in minutes, compared
+  with an hour or more of clicking (and forgetting steps)
+- destroy at the end of the day + apply when starting = no overnight cost
+- Things referenced by hardcoded IDs break on rebuild. Fixes: target
+  instances by tag in SSM (--targets Key=tag:Name,...), manage the deploy
+  role in Terraform, and keep data outside the instance (managed DB, EBS
+  snapshots, backups)
+- Terraform destroys in reverse dependency order, the opposite of create
+
+**Interview angle:**
+"How do you make environments reproducible?" → everything in IaC, no
+manual steps, user_data/config management for setup, remote state,
+external storage for data.
