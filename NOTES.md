@@ -647,3 +647,96 @@ Typed http:// explicitly.
   a domain name + TLS certificate (e.g. Let's Encrypt with Nginx,
   or an AWS load balancer with ACM)
 - Check the exact URL/protocol before debugging the server
+<<<<<<< HEAD
+=======
+
+
+
+## Incident 29: GitHub Actions couldn't assume the AWS role (OIDC)
+
+**Symptom:**
+"Get temporary AWS credentials" failed after retrying for ~2 minutes:
+"Could not assume role with OIDC: Not authorized to perform
+sts:AssumeRoleWithWebIdentity"
+
+**Investigation:**
+- OIDC provider existed (aws iam list-open-id-connect-providers)
+- Trust policy looked correct (aws iam get-role ... AssumeRolePolicyDocument)
+- Added a debug step to print the token's claims. GitHub sent:
+  sub: repo:kondatrivedi@230724168/DevSecOps_Pipeline@1505241497:ref:refs/heads/main
+- The trust policy expected:
+  repo:kondatrivedi/DevSecOps_Pipeline:ref:refs/heads/main
+
+**Cause:**
+GitHub's token subject included the owner and repository IDs. The trust
+policy used the classic name-only format, so the StringEquals condition
+didn't match.
+
+**Fix:**
+Set the trust policy's sub condition to the exact value from the token.
+Removed the debug step afterwards.
+
+**Lesson:**
+- Don't guess what an external system sends: print it and compare
+- The IDs pin trust to the exact repo even if it's renamed or deleted and
+  recreated by someone else (prevents "repo name takeover")
+- Never "fix" this with a broad wildcard like repo:* — that would let any
+  repo assume the role
+- AI suggestions (here, Copilot) can be wrong; verify against the actual data
+
+**Interview angle:**
+"How does GitHub Actions authenticate to AWS without keys, and how do you
+restrict it?" → OIDC provider + IAM role with sts:AssumeRoleWithWebIdentity,
+trust policy conditions on aud and sub, pinned to the exact repo and branch.
+
+
+## Incident 31: AWS CLI used old, invalid access keys
+
+**Symptom:**
+- aws login: "Profile 'default' is already configured with Access Key
+  credentials"
+- aws sts get-caller-identity: "InvalidClientTokenId: The security token
+  included in the request is invalid"
+
+**Cause:**
+Old long-lived access keys from earlier AWS work were still saved in
+~/.aws/credentials as the default profile. They were no longer valid.
+
+**Fix:**
+Moved ~/.aws/credentials aside, ran aws login to get temporary
+credentials.
+
+**Lesson:**
+- The CLI picks credentials in order: environment variables → profile in
+  ~/.aws/credentials and ~/.aws/config → others. Stale keys can silently
+  win.
+- aws sts get-caller-identity = "who am I?"; run it first when AWS
+  commands fail
+- Prefer temporary credentials (aws login, SSO, OIDC) over long-lived keys
+  stored on disk
+
+
+  ## Incident 32: terraform init found no AWS credentials
+
+**Symptom:**
+terraform init → "No valid credential sources found", ending with a
+failed request to 169.254.169.254 (EC2 instance metadata).
+
+**Investigation:**
+- aws sts get-caller-identity worked, so the AWS CLI was logged in
+- Terraform uses its own AWS SDK, which didn't support the aws login
+  session format yet, so it fell through every credential source and
+  finally tried the EC2 metadata endpoint, which only exists on EC2
+
+**Fix:**
+eval "$(aws configure export-credentials --format env)" to expose the
+temporary credentials as AWS_* environment variables for Terraform.
+
+**Lesson:**
+- Different tools can resolve credentials differently, even with the same
+  AWS account
+- 169.254.169.254 = EC2 instance metadata service; seeing it in an error
+  on a laptop means "no other credentials were found"
+- Environment variables are the most widely supported way to pass
+  temporary credentials between tools
+>>>>>>> 10d5134 (Add Terraform setup with S3 backend)
