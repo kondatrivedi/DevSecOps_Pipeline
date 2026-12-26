@@ -98,7 +98,8 @@ jobs:
       - name: Deploy to EC2 via SSM
         run: |
           COMMAND_ID=$(aws ssm send-command \
-            --targets "Key=tag:Name,Values=devsecops-tf-server" \            --document-name "AWS-RunShellScript" \
+            --targets "Key=tag:Name,Values=devsecops-tf-server" \            
+            --document-name "AWS-RunShellScript" \
             --comment "Deploy ${{ github.sha }}" \
             --parameters 'commands=["cd /home/ubuntu/app","docker compose pull","docker compose up -d","docker image prune -f","docker compose ps"]' \
             --query "Command.CommandId" --output text)
