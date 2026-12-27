@@ -882,3 +882,115 @@ terraform destroy → reviewed "Plan: 0 to add, 0 to change, 10 to destroy"
 "How do you make environments reproducible?" → everything in IaC, no
 manual steps, user_data/config management for setup, remote state,
 external storage for data.
+
+
+## Incident 39: Deleted Pod came back by itself (self-healing)
+
+**What I did:** kubectl delete pod <backend-pod>
+**Observed:** A new backend Pod (new name) was created within seconds.
+The app kept working, since the other replica served traffic.
+**Why:** The Deployment's ReplicaSet constantly compares desired state
+(replicas: 2) with actual state (1) and creates a Pod to close the gap.
+**Lesson:** Pods are disposable. You declare desired state; controllers
+reconcile it. Run 2+ replicas so one failure doesn't cause downtime.
+**Interview angle:** "What happens if a Pod dies?" → the ReplicaSet
+replaces it; with multiple replicas behind a Service there's no outage.
+
+
+## Incident 40: Scaling up and down
+
+**What I did:** kubectl scale deployment backend --replicas=4, then 2
+**Observed:** 4 Pods, and the Service's EndpointSlice listed 4 IPs.
+Scaling back to 2 removed 2 Pods and their endpoints.
+**Lesson:** A Service automatically tracks every ready Pod matching its
+selector, so scaling needs no load balancer changes. In production this
+is automated by a HorizontalPodAutoscaler (HPA) based on CPU/memory.
+
+
+## Incident 41: ImagePullBackOff (bad image tag)
+
+**Symptom:** New backend Pods showed ErrImagePull, then ImagePullBackOff.
+**Investigation:** kubectl describe pod → Events: "Failed to pull image
+...:doesnotexist ... not found", then "Back-off pulling image".
+**The app stayed up:** a rolling update only removes old Pods once new
+Pods become ready. The new Pods never became ready, so the old ones kept
+serving traffic.
+**Fix:** kubectl rollout undo deployment/backend (back to the previous
+ReplicaSet/revision).
+**Lesson:**
+- ImagePullBackOff = the image can't be pulled: wrong name/tag, image
+  doesn't exist, private registry without credentials (imagePullSecrets),
+  or no network to the registry
+- Rolling updates + readiness probes protect users from a bad release
+- kubectl rollout undo = a rollback in seconds
+
+
+## Incident 42: CrashLoopBackOff (missing Secret)
+
+**Symptom:** After deleting backend-secret and restarting, new Pods showed
+CreateContainerConfigError (the Secret they reference doesn't exist).
+[If the Secret existed but MONGO_URI was missing or wrong instead: the
+container starts, crashes, and shows CrashLoopBackOff with RESTARTS
+increasing.]
+**Investigation:**
+- kubectl describe pod → Events: 'secret "backend-secret" not found'
+- For crashing containers: kubectl logs <pod> --previous shows the logs of
+  the run that crashed (here: the MongoDB "undefined" URI error)
+**Fix:** Recreated the Secret, kubectl rollout restart deployment/backend.
+**Lesson:**
+- CrashLoopBackOff = the container starts and keeps exiting; Kubernetes
+  restarts it with increasing delays (same idea as Incident 9 in Docker)
+- logs --previous is essential: the current container may have just
+  started and show nothing useful
+- Old Pods kept running during the rollout until new ones were ready
+
+
+## Incident 43: Pod stuck in Pending (requests too large)
+
+**Symptom:** New backend Pod stayed Pending.
+**Investigation:** kubectl describe pod → Events: "0/1 nodes are
+available: 1 Insufficient memory."
+**Cause:** requests.memory: 64Gi, more than any node has. The scheduler
+places Pods by their REQUESTS, so it couldn't find a node.
+**Fix:** Set requests back to 64Mi and re-applied.
+**Lesson:**
+- Pending = not scheduled yet: not enough CPU/memory, node selector or
+  taints that no node matches, or a PVC that can't be bound
+- Requests decide placement; limits cap usage (exceeding the memory limit
+  → OOMKilled, exit code 137)
+- On EKS, a cluster autoscaler can add nodes when Pods are Pending
+
+
+## Incident 44: Service had no endpoints (selector typo)
+
+**Symptom:** Backend Pods were Running and Ready, but the API failed:
+curl /api/tasks → 502 Bad Gateway (Nginx couldn't reach the backend).
+**Investigation:** The backend EndpointSlice had no endpoints; the
+Service selector was app: backendd, which matched no Pods.
+**Cause:** Typo in the Service selector. Services find Pods only through
+labels.
+**Fix:** Corrected the selector to app: backend and re-applied.
+**Lesson:**
+- "Pods are fine but the Service doesn't work" → check endpoints first
+  (kubectl get endpointslices / kubectl describe svc)
+- Labels are the glue: Deployment selector, Pod template labels and
+  Service selector must all match
+- Same 502 as Incidents 10 and 25: the proxy is up, nothing behind it
+
+
+## Incident 45: Zero-downtime rolling update
+
+**What I did:** Pushed a new frontend image via CI, then
+kubectl rollout restart deployment/frontend.
+**Observed:** rollout status showed Pods replaced one by one; the site
+never went down; rollout history showed a new revision.
+**Why:** By default a Deployment uses RollingUpdate: it starts a new Pod,
+waits until it's ready, then removes an old one. With 2 replicas and
+readiness probes, there's always a ready Pod.
+**Note:** Restart pulled the new image because :latest uses
+imagePullPolicy: Always. In production, use unique tags (commit SHA) and
+update the image in the manifest, so every version is traceable and
+rollbacks are exact.
+**Interview angle:** "How do you deploy without downtime?" → rolling
+updates + readiness probes + multiple replicas; rollback with rollout
+undo; for more control, blue/green or canary.
