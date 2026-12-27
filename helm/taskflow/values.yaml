@@ -1,0 +1,28 @@
+mongo:
+  image: mongo:7
+  storage: 1Gi
+  resources:
+    requests: { cpu: 100m, memory: 256Mi }
+    limits: { cpu: 500m, memory: 512Mi }
+
+backend:
+  image:
+    repository: trivedi199922/devsecops-backend
+    tag: latest
+  replicas: 2
+  port: 5000
+  existingSecret: backend-secret
+  resources:
+    requests: { cpu: 50m, memory: 64Mi }
+    limits: { cpu: 250m, memory: 256Mi }
+
+frontend:
+  image:
+    repository: trivedi199922/devsecops-frontend
+    tag: latest
+  replicas: 2
+  service:
+    type: ClusterIP
+  resources:
+    requests: { cpu: 25m, memory: 32Mi }
+    limits: { cpu: 200m, memory: 128Mi }
