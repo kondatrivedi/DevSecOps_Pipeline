@@ -1,4 +1,6 @@
 name: CI
+env:
+  ECR_REGISTRY: 906372887526.dkr.ecr.ap-south-1.amazonaws.com
 
 on:
   push:
@@ -9,6 +11,9 @@ on:
 jobs:
   backend:
     runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
     defaults:
       run:
         working-directory: backend
@@ -61,6 +66,19 @@ jobs:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
+      - name: Get temporary AWS credentials (OIDC)
+        if: github.event_name == 'push'
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ap-south-1
+
+      - name: Log in to Amazon ECR
+        if: github.event_name == 'push'
+        uses: aws-actions/amazon-ecr-login@v2
+
+
+
       - name: Build and push Docker image
         uses: docker/build-push-action@v6
         with:
@@ -69,6 +87,9 @@ jobs:
           tags: |
             ${{ secrets.DOCKERHUB_USERNAME }}/devsecops-backend:${{ github.sha }}
             ${{ secrets.DOCKERHUB_USERNAME }}/devsecops-backend:latest
+            ${{ env.ECR_REGISTRY }}/devsecops-backend:${{ github.sha }}
+            ${{ env.ECR_REGISTRY }}/devsecops-backend:latest
+
 
       - name: Build and push Docker image
         uses: docker/build-push-action@v6
@@ -78,7 +99,8 @@ jobs:
           tags: |
             ${{ secrets.DOCKERHUB_USERNAME }}/devsecops-frontend:${{ github.sha }}
             ${{ secrets.DOCKERHUB_USERNAME }}/devsecops-frontend:latest
-
+            ${{ env.ECR_REGISTRY }}/devsecops-frontend:${{ github.sha }}
+            ${{ env.ECR_REGISTRY }}/devsecops-frontend:latest
 
   deploy:
     needs: [backend, frontend]
