@@ -1,3 +1,4 @@
+{{- if .Values.mongo.persistence }}
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
@@ -9,6 +10,7 @@ spec:
     requests:
       storage: {{ .Values.mongo.storage }}
 ---
+{{- end }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -35,8 +37,12 @@ spec:
               mountPath: /data/db
       volumes:
         - name: data
+          {{- if .Values.mongo.persistence }}
           persistentVolumeClaim:
             claimName: mongo-data
+          {{- else }}
+          emptyDir: {}
+          {{- end }}
 ---
 apiVersion: v1
 kind: Service

@@ -1,5 +1,6 @@
 mongo:
   image: mongo:7
+  persistence: true
   storage: 1Gi
   resources:
     requests: { cpu: 100m, memory: 256Mi }
