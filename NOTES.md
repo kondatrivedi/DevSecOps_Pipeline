@@ -994,3 +994,70 @@ rollbacks are exact.
 **Interview angle:** "How do you deploy without downtime?" → rolling
 updates + readiness probes + multiple replicas; rollback with rollout
 undo; for more control, blue/green or canary.
+
+
+## Incident 46: Frontend job couldn't get AWS credentials
+
+**Symptom:**
+backend green, frontend failed at "Get temporary AWS credentials (OIDC)":
+"Credentials could not be loaded... Could not load credentials from any
+providers", with a hint: "Did you mean to set the id-token permission?"
+
+**Cause:**
+The permissions block (id-token: write) was added to the backend job only.
+Without it, GitHub doesn't issue an OIDC token to the job. The frontend job
+also had a leftover duplicate build step.
+
+**Fix:**
+Added permissions: id-token: write / contents: read to the frontend job,
+removed the duplicate step.
+
+**Lesson:**
+- OIDC needs id-token: write on every job that talks to AWS
+- When two jobs need the same change, diff them side by side
+- Read the hint lines in logs; the action told me the answer
+
+
+## Incident 47: EKS plan failed with "Invalid count argument"
+
+**Symptom:**
+terraform plan → "Invalid count argument ... in data
+"aws_eks_cluster_versions" ... count = var.create &&
+var.kubernetes_version == null ? 1 : 0 ... depends on resource attributes
+that cannot be determined until apply"
+
+**Cause:**
+No Kubernetes version was set. The EKS module's node group then tries to
+look up the cluster's default version, which depends on a cluster that
+doesn't exist yet, so Terraform can't know the count at plan time.
+
+**Fix:**
+Set kubernetes_version = "1.36" explicitly.
+
+**Lesson:**
+- Terraform must know every count/for_each value at plan time; values
+  that only exist after apply can't drive them
+- Pin versions (Kubernetes, providers, modules) so rebuilds are identical
+  and upgrades are deliberate
+- aws eks describe-cluster-versions lists what's available
+
+
+**Cause:**
+CloudTrail (lookup by EventName=CreateAutoScalingGroup) showed:
+"ServiceLinkedRoleFailure: The Service-Linked Role for this Auto Scaling
+group is not yet ready for use." This was the first use of Auto Scaling in
+the account. The service-linked role was being created at that moment, and
+EKS's attempts to create the ASG failed before it was ready. EKS gave up,
+leaving the node group stuck in CREATING.
+
+**Fix:**
+The role existed by then, so I let Terraform replace the tainted node
+group (terraform plan → apply). The new node group created its ASG and
+instances normally.
+
+**Lesson:**
+- First use of a service in a new AWS account can hit eventual-consistency
+  races (IAM roles take time to propagate)
+- Debug layer by layer: node group → ASG → instances; CloudTrail filtered
+  by the exact API call gave the real reason
+- The broad search missed it; searching for the specific event name found it
