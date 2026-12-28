@@ -2,7 +2,6 @@ mongo:
   persistence: false
 
 backend:
-  replicas: 3
   image:
     repository: 906372887526.dkr.ecr.ap-south-1.amazonaws.com/devsecops-backend
 
