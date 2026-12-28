@@ -1,0 +1,12 @@
+mongo:
+  persistence: false
+
+backend:
+  image:
+    repository: 906372887526.dkr.ecr.ap-south-1.amazonaws.com/devsecops-backend
+
+frontend:
+  image:
+    repository: 906372887526.dkr.ecr.ap-south-1.amazonaws.com/devsecops-frontend
+  service:
+    type: LoadBalancer
