@@ -135,16 +135,23 @@ jobs:
 
       - name: Deploy to EC2 via SSM
         run: |
+          INSTANCE_ID=$(aws ec2 describe-instances \
+            --filters "Name=tag:Name,Values=devsecops-tf-server" "Name=instance-state-name,Values=running" \
+            --query "Reservations[0].Instances[0].InstanceId" --output text)
+          echo "Target instance: $INSTANCE_ID"
+
+          if [ "$INSTANCE_ID" = "None" ] || [ -z "$INSTANCE_ID" ]; then
+            echo "::warning::No running devsecops-tf-server found. Skipping deploy (environment is destroyed)."
+            exit 0
+          fi
+
           COMMAND_ID=$(aws ssm send-command \
             --targets "Key=tag:Name,Values=devsecops-tf-server" \
             --document-name "AWS-RunShellScript" \
             --comment "Deploy ${{ github.sha }}" \
             --parameters 'commands=["cd /home/ubuntu/app","docker compose pull","docker compose up -d","docker image prune -f","docker compose ps"]' \
             --query "Command.CommandId" --output text)
-
-          INSTANCE_ID=$(aws ec2 describe-instances \
-            --filters "Name=tag:Name,Values=devsecops-tf-server" "Name=instance-state-name,Values=running" \
-            --query "Reservations[0].Instances[0].InstanceId" --output text)
+          echo "SSM command ID: $COMMAND_ID"
 
           aws ssm wait command-executed \
             --command-id "$COMMAND_ID" \
@@ -161,7 +168,4 @@ jobs:
             --query "Status" --output text)
           echo "Deploy status: $STATUS"
           test "$STATUS" = "Success"
-
-
-
   
