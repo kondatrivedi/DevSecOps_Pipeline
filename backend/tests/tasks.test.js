@@ -1,3 +1,5 @@
+const { describe, test, before, after, afterEach } = require('node:test');
+const assert = require('node:assert');
 const request = require('supertest');
 const mongoose = require('mongoose');
 const app = require('../app');
@@ -5,24 +7,22 @@ const app = require('../app');
 const TEST_MONGO_URI =
   process.env.TEST_MONGO_URI || 'mongodb://127.0.0.1:27017/taskflow_test';
 
-beforeAll(async () => {
+before(async () => {
   await mongoose.connect(TEST_MONGO_URI, { serverSelectionTimeoutMS: 5000 });
 });
 
 afterEach(async () => {
-  if (mongoose.connection.db) {
-    await mongoose.connection.db.dropDatabase();
-  }
+  await mongoose.connection.db.dropDatabase();
 });
 
-afterAll(async () => {
+after(async () => {
   await mongoose.disconnect();
 });
 
 describe('GET /health', () => {
   test('returns 200', async () => {
     const res = await request(app).get('/health');
-    expect(res.statusCode).toBe(200);
+    assert.strictEqual(res.statusCode, 200);
   });
 });
 
@@ -32,14 +32,14 @@ describe('Tasks API', () => {
       .post('/api/tasks')
       .send({ title: 'Write tests', priority: 'high' });
 
-    expect(res.statusCode).toBe(201);
-    expect(res.body.title).toBe('Write tests');
-    expect(res.body.completed).toBe(false);
+    assert.strictEqual(res.statusCode, 201);
+    assert.strictEqual(res.body.title, 'Write tests');
+    assert.strictEqual(res.body.completed, false);
   });
 
   test('rejects a task without a title', async () => {
     const res = await request(app).post('/api/tasks').send({ priority: 'low' });
-    expect(res.statusCode).toBe(400);
+    assert.strictEqual(res.statusCode, 400);
   });
 
   test('lists tasks', async () => {
@@ -47,7 +47,7 @@ describe('Tasks API', () => {
     await request(app).post('/api/tasks').send({ title: 'Task B' });
 
     const res = await request(app).get('/api/tasks');
-    expect(res.statusCode).toBe(200);
-    expect(res.body.length).toBe(2);
+    assert.strictEqual(res.statusCode, 200);
+    assert.strictEqual(res.body.length, 2);
   });
 });
