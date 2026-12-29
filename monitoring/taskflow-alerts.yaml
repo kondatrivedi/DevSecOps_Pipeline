@@ -1,0 +1,19 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: taskflow-alerts
+  namespace: monitoring
+  labels:
+    release: monitoring
+spec:
+  groups:
+    - name: taskflow
+      rules:
+        - alert: TaskflowBackendDown
+          expr: kube_deployment_status_replicas_available{namespace="taskflow", deployment="backend"} < 1
+          for: 1m
+          labels:
+            severity: critical
+          annotations:
+            summary: "TaskFlow backend has no available pods"
+            description: "The backend deployment in namespace taskflow has 0 available replicas for over 1 minute."
