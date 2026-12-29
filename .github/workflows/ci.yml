@@ -168,4 +168,6 @@ jobs:
             --query "Status" --output text)
           echo "Deploy status: $STATUS"
           test "$STATUS" = "Success"
-  
+      - name: Run tests
+        run: npm test
+        working-directory: backend
