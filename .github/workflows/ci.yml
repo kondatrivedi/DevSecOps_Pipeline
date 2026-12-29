@@ -34,7 +34,19 @@ jobs:
 
       - name: Check syntax
         run: node --check server.js
-
+      - uses: actions/checkout@v4
+      
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+        working-directory: backend
+      - run: node --check server.js
+        working-directory: backend
+      - name: Run tests
+        run: npm test
+        working-directory: backend
+      # ... then the Docker Hub login / AWS / push steps
       - name: Log in to Docker Hub
         if: github.event_name == 'push'
         uses: docker/login-action@v3
@@ -168,6 +180,4 @@ jobs:
             --query "Status" --output text)
           echo "Deploy status: $STATUS"
           test "$STATUS" = "Success"
-      - name: Run tests
-        run: npm test
-        working-directory: backend
+      

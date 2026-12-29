@@ -1061,3 +1061,67 @@ instances normally.
 - Debug layer by layer: node group → ASG → instances; CloudTrail filtered
   by the exact API call gave the real reason
 - The broad search missed it; searching for the specific event name found it
+
+
+## Incident 52: CI push fails, ECR repository does not exist
+
+**Symptom:** CI build-and-push step failed: "The repository with name 'devsecops-backend'
+does not exist in the registry with id '906372887526'". Tests in the same job passed.
+
+**Investigation:** The error was in the push to ECR, not the build or tests. Checked
+`terraform plan` in infra/ecr; the repos it manages were gone.
+
+**Cause:** The ECR repos were destroyed during the EKS cleanup, even though they were meant
+to stay. ECR lives in its own Terraform folder and state specifically so it survives EKS
+destroys.
+
+**Fix:** `terraform apply` in infra/ecr recreated both repos and lifecycle policies, then
+re-ran the CI jobs.
+
+**Lesson:** Separate states protect you only if you destroy in the right folder. Before
+`terraform destroy`, check `pwd` and read the plan's resource list. Anything persistent
+(registries, state buckets) should never appear in a destroy you meant for temporary infra.
+Because everything is code, recovery took one command.
+
+**Interview angle:** "Why split Terraform into multiple states?" → Different lifecycles:
+long-lived resources (ECR, state bucket) vs throwaway environments (EKS). It limits the
+blast radius of a destroy and makes plans faster and safer.
+
+
+## Incident 52: CI push fails, ECR repository does not exist
+
+**Symptom:** CI build-and-push step failed: "The repository with name 'devsecops-backend'
+does not exist in the registry with id '906372887526'". Tests in the same job passed.
+
+**Investigation:** The error was in the push to ECR, not the build or tests. Checked
+`terraform plan` in infra/ecr; the repos it manages were gone.
+
+**Cause:** The ECR repos were destroyed during the EKS cleanup, even though they were meant
+to stay. ECR lives in its own Terraform folder and state specifically so it survives EKS
+destroys.
+
+**Fix:** `terraform apply` in infra/ecr recreated both repos and lifecycle policies, then
+re-ran the CI jobs.
+
+**Lesson:** Separate states protect you only if you destroy in the right folder. Before
+`terraform destroy`, check `pwd` and read the plan's resource list. Anything persistent
+(registries, state buckets) should never appear in a destroy you meant for temporary infra.
+Because everything is code, recovery took one command.
+
+**Interview angle:** "Why split Terraform into multiple states?" → Different lifecycles:
+long-lived resources (ECR, state bucket) vs throwaway environments (EKS). It limits the
+blast radius of a destroy and makes plans faster and safer.
+
+
+**Cause (updated):** Not only the ECR repos but also the S3 state bucket
+(devsecops-tfstate-906372887526) were gone, most likely deleted by hand in the console during
+the EKS cleanup. Terraform's EKS destroy never touches either.
+
+**Fix (updated):** Recreated the state bucket with the CLI (versioning on, public access
+blocked), then `terraform init` + `terraform apply` in infra/ecr recreated both repos.
+The states for infra/ and infra/eks were lost with the bucket. That's safe only because
+nothing they created still exists in AWS.
+
+**Lesson (added):** Never delete the state bucket. Without state, Terraform forgets
+everything it created, and any resource still running becomes an untracked orphan.
+Bucket versioning lets you restore deleted or corrupted state.
