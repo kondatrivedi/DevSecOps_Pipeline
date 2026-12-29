@@ -8,4 +8,5 @@ node_modules/
 *.tfvars
 tfplan
 zap-report*.html
-zap.yamlNOTES.md
+zap.yaml
+NOTES.md
