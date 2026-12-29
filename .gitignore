@@ -8,3 +8,4 @@ node_modules/
 *.tfvars
 tfplan
 zap-report*.html
+zap.yaml
