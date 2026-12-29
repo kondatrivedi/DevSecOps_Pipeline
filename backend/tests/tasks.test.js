@@ -1,19 +1,12 @@
 const request = require('supertest');
 const mongoose = require('mongoose');
-const { MongoMemoryServer } = require('mongodb-memory-server');
 const app = require('../app');
 
-let mongod;
+const TEST_MONGO_URI =
+  process.env.TEST_MONGO_URI || 'mongodb://127.0.0.1:27017/taskflow_test';
 
 beforeAll(async () => {
-  console.log('TEST_MONGO_URI =', process.env.TEST_MONGO_URI);
-  if (process.env.TEST_MONGO_URI) {
-    await mongoose.connect(process.env.TEST_MONGO_URI, { serverSelectionTimeoutMS: 5000 });
-    console.log('Connected to test DB');
-  } else {
-    mongod = await MongoMemoryServer.create();
-    await mongoose.connect(mongod.getUri());
-  }
+  await mongoose.connect(TEST_MONGO_URI, { serverSelectionTimeoutMS: 5000 });
 });
 
 afterEach(async () => {
@@ -24,7 +17,6 @@ afterEach(async () => {
 
 afterAll(async () => {
   await mongoose.disconnect();
-  if (mongod) await mongod.stop();
 });
 
 describe('GET /health', () => {
