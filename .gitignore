@@ -7,3 +7,4 @@ node_modules/
 *.tfplan
 *.tfvars
 tfplan
+zap-report*.html
