@@ -10,6 +10,15 @@ on:
 
 
 jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Lint workflows (actionlint + shellcheck)
+        run: |
+          bash <(curl -sSL https://raw.githubusercontent.com/rhysd/actionlint/main/scripts/download-actionlint.bash)
+          ./actionlint -color
+
   backend:
     runs-on: ubuntu-latest
     permissions:
@@ -138,7 +147,7 @@ jobs:
             ${{ env.ECR_REGISTRY }}/devsecops-frontend:latest
  
   deploy:
-    needs: [backend, frontend]
+    needs: [lint,backend, frontend]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
