@@ -43,8 +43,10 @@ Built from scratch, with a **Break & Fix** lab after every phase and **60+ real 
 | | |
 |---|---|
 | ![Pipeline](docs/images/pipeline-green.png) **All gates green** | ![Trivy](docs/images/trivy-blocked.png) **Trivy blocking a vulnerable image** |
-| ![SonarQube](docs/images/sonarcloud.png) **SonarQube Cloud quality gate** | ![ArgoCD](docs/images/argocd-synced.png) **ArgoCD Healthy & Synced on EKS** |
-| ![Alert](docs/images/alert-firing.png) **Prometheus alert firing** | ![ZAP](docs/images/zap-before-after.png) **ZAP: 8 → 4 warnings after adding headers** |
+| ![SonarQube](docs/images/sonar-cloud.png) **SonarQube Cloud quality gate** | ![ArgoCD](docs/images/argocd-sync.png) **ArgoCD Healthy & Synced on EKS** |
+| ![EKS](docs/images/eks-app.png) **App on EKS: pods from ECR, served via Load Balancer** | ![Alert](docs/images/alert-firing.png) **Prometheus alert firing** |
+| ![ZAP before](docs/images/zap/zap-before.png) **ZAP before: 8 warnings** | ![ZAP after](docs/images/zap/zap-after.png) **ZAP after security headers: 4 warnings** |
+
 
 ## Lessons learned
 
